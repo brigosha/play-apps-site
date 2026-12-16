@@ -1,0 +1,12 @@
+{
+  "name": "play-apps-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch-apps": "node scripts/fetch.mjs"
+  },
+  "dependencies": {
+    "google-auth-library": "9.15.1",
+    "google-play-scraper": "10.1.4"
+  }
+}

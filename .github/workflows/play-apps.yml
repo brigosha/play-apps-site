@@ -1,0 +1,75 @@
+name: Refresh Play Store apps
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: play-apps
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_APP_REPO_TOKEN: ${{ secrets.APP_REPO_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the Aulas app repo (for new white-label flavors)
+        if: env.HAS_APP_REPO_TOKEN == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: brigosha/Aulas
+          token: ${{ secrets.APP_REPO_TOKEN }}
+          path: app-repo
+          sparse-checkout: android/app/build.gradle
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Refresh app list
+        id: fetch
+        continue-on-error: true
+        run: node scripts/fetch.mjs
+        env:
+          PLAY_SA_KEY: ${{ secrets.PLAY_SA_KEY }}
+
+      - name: Commit apps.json if it changed
+        if: steps.fetch.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps.json apps.js
+          git diff --cached --quiet || (git commit -m "Update Play Store apps" && git push)
+
+      - name: Collect public files
+        run: mkdir -p _site && cp index.html apps.json apps.js _site/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
